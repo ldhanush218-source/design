@@ -1,0 +1,8 @@
+# Hand-gesture camera libraries for "My Laboratory, My Home" (Mac and Windows).
+# Needs Python 3.9 - 3.12. Versions are pinned: newer MediaPipe releases may drop
+# the hand-tracking API that gesture_control.py uses.
+mediapipe==0.10.21
+opencv-python==4.11.0.86
+numpy>=1.24,<2
+websockets>=13
+pillow>=10

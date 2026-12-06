@@ -1,0 +1,949 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Laptop — Interactive 3D Explainer</title>
+<meta name="description" content="Interactive 3D laptop: open and close the lid, type, watch the battery charge and drain, and explode it into keyboard, battery, chip and cooling."/>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script>
+// Shows the real reason if the 3D view can't start, instead of hanging on "loading model…"
+window.__fail = function(msg){
+  var el = document.getElementById('loading'); if(!el){ return; }
+  el.style.opacity = 1; el.style.pointerEvents = 'auto';
+  el.innerHTML = '<div style="max-width:420px;text-align:center;line-height:1.7;letter-spacing:.5px;text-transform:none;font-size:12px;color:#475569;background:rgba(255,255,255,.92);padding:18px 22px;border-radius:12px;border:1px solid rgba(42,53,64,.12)"><b style="color:#b91c1c">3D view could not start</b><br>' + msg + '</div>';
+};
+window.addEventListener('error', function(e){ if(!window.__ready) window.__fail(e.message || 'Script error'); });
+window.addEventListener('unhandledrejection', function(e){ if(!window.__ready) window.__fail(String((e.reason && e.reason.message) || e.reason)); });
+setTimeout(function(){ if(!window.__ready) window.__fail(window.THREE ? 'The 3D scene took too long to start. Close other 3D tabs and reload.' : 'The 3D library file <b>vendor/three-bundle.js</b> is missing. Keep the <b>vendor</b> folder in the same folder as this page.'); }, 20000);
+</script>
+<script src="vendor/three-bundle.js"></script>
+<style>
+:root{--ac:#7c3aed;--ac-rgb:124,58,237;--ac-soft:rgba(124,58,237,.12)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{background:#f2f1ed;color:#2a3540;font-family:'Inter',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+body.home-theme{background:
+  radial-gradient(900px 620px at 78% 22%, rgba(255,240,214,.85), rgba(255,240,214,0) 65%),
+  radial-gradient(700px 500px at 20% 90%, rgba(196,176,150,.35), rgba(196,176,150,0) 70%),
+  linear-gradient(180deg,#ece8e1 0%,#e7e1d8 55%,#ddd3c5 100%)}
+body.home-theme::after{
+  content:'';position:fixed;inset:0;pointer-events:none;
+  background:linear-gradient(90deg, rgba(246,244,239,0.9) 0px, rgba(246,244,239,0.7) 340px, rgba(246,244,239,0) 620px);
+}
+body.grid-theme{
+  background:#f2f1ed;
+  background-image:linear-gradient(90deg,rgba(42,53,64,.04) 1px,transparent 1px),linear-gradient(0deg,rgba(42,53,64,.03) 1px,transparent 1px);
+  background-size:80px 80px;
+}
+
+/* NAVBAR */
+.navbar{position:fixed;top:0;left:0;right:0;z-index:100;display:flex;align-items:center;justify-content:space-between;padding:0 32px;height:52px;background:rgba(246,244,239,.86);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:1px solid rgba(42,53,64,.08)}
+.nav-left,.nav-right{display:flex;align-items:center;gap:15px}
+.nav-logo{font-weight:600;font-size:15px;letter-spacing:-.3px;color:#2a3540;display:flex;align-items:center;gap:8px}
+.nav-logo svg{width:20px;height:20px}
+.nav-dot{width:4px;height:4px;border-radius:50%;background:#b0b8c0}
+.nav-subtitle{font-size:12px;color:#8a9aaa}
+.nav-center{font-size:11.5px;color:#8a9aaa;letter-spacing:.5px;font-family:'JetBrains Mono',monospace}
+.nav-time{font-family:'JetBrains Mono',monospace;font-size:11px;color:#8a9aaa}
+.nav-ws{display:flex;align-items:center;gap:7px;font-family:'JetBrains Mono',monospace;font-size:11px;color:#8a9aaa;padding:5px 12px;border:1px solid rgba(42,53,64,.1);border-radius:6px;background:rgba(255,255,255,.5)}
+.ws-dot{width:7px;height:7px;border-radius:50%;background:#b0b8c0;transition:all .4s}
+.ws-dot.on{background:#2ecc71;box-shadow:0 0 8px rgba(46,204,113,.4)}
+.ws-dot.err{background:#e74c3c}
+.theme-switch{display:flex;background:rgba(255,255,255,.75);padding:2px;border-radius:20px;border:1px solid rgba(42,53,64,.1)}
+.theme-switch button{padding:4px 10px;border-radius:16px;border:none;background:transparent;color:#6a7a8a;font:500 10.5px 'Inter',sans-serif;cursor:pointer;transition:all .18s}
+.theme-switch button.on{background:#2a3540;color:#fff}
+.home-link{display:inline-flex;align-items:center;gap:6px;padding:5px 11px 5px 9px;border-radius:9px;border:1px solid rgba(42,53,64,.14);background:rgba(255,255,255,.7);font:600 12px 'Inter',sans-serif;color:#2a3540;text-decoration:none;transition:all .15s}.home-link:hover{background:#fff;border-color:rgba(42,53,64,.3)}
+
+/* LAYOUT */
+.main{position:absolute;inset:52px 0 0 0;display:flex;flex-direction:column;overflow:hidden;z-index:1}
+.main-body{display:grid;grid-template-columns:340px 1fr;flex:1;min-height:0}
+.left-panel{display:flex;flex-direction:column;padding:30px 28px 20px;overflow-y:auto;border-right:1px solid rgba(42,53,64,.07)}
+.section-tag{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:2px;color:#5a6a7a;text-transform:uppercase;margin-bottom:14px;font-weight:600}
+.section-heading{font-size:56px;font-weight:400;letter-spacing:-3px;line-height:.92;color:#1a202c;margin-bottom:18px}
+.section-desc{font-size:13.5px;line-height:1.7;color:#4a5568;margin-bottom:18px;max-width:290px}
+.finish-row{display:flex;align-items:flex-start;gap:10px;margin-bottom:20px}
+.finish-label{font-family:'JetBrains Mono',monospace;font-size:9.5px;letter-spacing:1.4px;color:#8a96a3;text-transform:uppercase;padding-top:7px;min-width:48px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px 5px 6px;border-radius:20px;cursor:pointer;border:1px solid rgba(42,53,64,.12);background:rgba(255,255,255,.6);font:500 11.5px 'Inter',sans-serif;color:#475569;transition:background .15s,border-color .15s}
+.chip:hover{border-color:rgba(42,53,64,.3)}
+.chip.on{background:#1e293b;color:#fff;border-color:#1e293b}
+.chip .sw{width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
+.chip small{font-family:'JetBrains Mono',monospace;font-size:9.5px;opacity:.7}
+.part-tabs{display:flex;flex-direction:column;border-top:1px solid rgba(42,53,64,.1)}
+.part-tab{display:flex;align-items:center;justify-content:space-between;padding:10px 8px;border-bottom:1px solid rgba(42,53,64,.06);cursor:pointer;transition:all .18s;border-left:3px solid transparent}
+.part-tab:hover{padding-left:12px;background:rgba(255,255,255,.5)}
+.part-tab.active{padding-left:12px;background:rgba(255,255,255,.85);border-left-color:var(--ac);border-radius:0 6px 6px 0}
+.part-tab-name{font-size:14px;font-weight:500;color:#334155;letter-spacing:-.2px}
+.part-tab.active .part-tab-name{color:#0f172a;font-weight:700}
+.part-tab-tag{font-family:'JetBrains Mono',monospace;font-size:9.5px;letter-spacing:1px;color:#64748b;text-transform:uppercase}
+.part-tab.active .part-tab-tag{color:var(--ac);font-weight:700}
+.part-info{margin-top:18px;padding:18px;background:rgba(255,255,255,.95);border:1px solid rgba(42,53,64,.1);border-left:4px solid var(--ac);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.06);display:none}
+.part-info.show{display:block}
+.part-info-name{font-size:17px;font-weight:700;color:#0f172a;margin-bottom:5px}
+.part-info-tag{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:1.5px;color:var(--ac);text-transform:uppercase;margin-bottom:10px;font-weight:700}
+.part-info-desc{font-size:13px;line-height:1.65;color:#334155}
+
+/* VIEWPORT */
+.viewport{position:relative;cursor:grab;overflow:hidden;touch-action:none}
+.viewport.drag{cursor:grabbing}
+.viewport.draw{cursor:crosshair}
+.viewport canvas{display:block;width:100%;height:100%}
+#labels{position:absolute;inset:0;pointer-events:none;z-index:5}
+#leaders{position:absolute;inset:0;pointer-events:none;z-index:4}
+.lbl{position:absolute;white-space:nowrap;font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.8px;text-transform:uppercase;color:#0f172a;font-weight:600;background:rgba(255,255,255,.96);border:1px solid rgba(42,53,64,.16);box-shadow:0 3px 12px rgba(0,0,0,.07);border-radius:20px;padding:5px 11px;pointer-events:auto;cursor:pointer;opacity:0;visibility:hidden;transition:opacity .22s,visibility .22s}
+.lbl.show{opacity:1;visibility:visible}
+.lbl:hover{border-color:var(--ac);background:#fff}
+.lbl.sel{border-color:var(--ac);color:#fff;background:#1e293b;box-shadow:0 5px 18px rgba(var(--ac-rgb),.35)}
+.lbl i{font-style:normal;color:#64748b;margin-left:4px;font-size:8.5px}
+.lbl.sel i{color:#cbd5e1}
+.viewport-hint{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);font-family:'JetBrains Mono',monospace;font-size:9.5px;letter-spacing:1.2px;color:#8f9aa6;text-transform:uppercase;white-space:nowrap}
+.loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:2px;color:#8a96a3;text-transform:uppercase;pointer-events:none;transition:opacity .6s}
+
+/* Status widget */
+.pw-widget{position:absolute;top:22px;right:22px;z-index:40;display:flex;align-items:center;gap:12px;padding:8px 16px 8px 13px;background:rgba(255,255,255,.92);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid rgba(42,53,64,.1);border-radius:32px;box-shadow:0 4px 20px rgba(0,0,0,.06);user-select:none;max-width:calc(100% - 44px)}
+.pw-info{display:flex;align-items:center;gap:9px;min-width:0}
+.pw-icon{font-size:17px;transition:all .3s}
+.pw-text{display:flex;flex-direction:column;min-width:0}
+.pw-title{font-family:'JetBrains Mono',monospace;font-size:8px;letter-spacing:1.3px;color:#8a9aaa;text-transform:uppercase}
+.pw-status{font-size:12px;font-weight:600;color:var(--ac);line-height:1.2;margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sw-wrap{position:relative;display:inline-block;width:42px;height:23px;cursor:pointer;flex-shrink:0}
+.sw-wrap input{opacity:0;width:0;height:0}
+.sw-track{position:absolute;inset:0;background:#cbd5e1;border-radius:23px;transition:.28s}
+.sw-track::before{position:absolute;content:"";height:17px;width:17px;left:3px;bottom:3px;background:#fff;border-radius:50%;box-shadow:0 2px 4px rgba(0,0,0,.18);transition:.28s}
+.sw-wrap input:checked + .sw-track{background:var(--ac);box-shadow:0 0 14px rgba(var(--ac-rgb),.4)}
+.sw-wrap input:checked + .sw-track::before{transform:translateX(19px)}
+
+/* STATS BAR */
+.stats-bar{display:flex;border-top:1px solid rgba(42,53,64,.08);background:rgba(246,244,239,.86);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);flex-shrink:0}
+.stats-controls{flex:1;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:11px 22px;border-right:1px solid rgba(42,53,64,.06)}
+.stat-cell{width:104px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:14px 8px;border-right:1px solid rgba(42,53,64,.06)}
+.stat-cell:last-child{border-right:none}
+.stat-value{font-size:24px;font-weight:300;color:#2a3540;letter-spacing:-1px;line-height:1;margin-bottom:3px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stat-label{font-family:'JetBrains Mono',monospace;font-size:8.5px;letter-spacing:1.3px;color:#a0aab4;text-transform:uppercase;white-space:nowrap}
+.ctrl-wrap{display:flex;align-items:center;gap:6px}
+.ctrl-label{font-family:'JetBrains Mono',monospace;font-size:8.5px;letter-spacing:1px;color:#8a96a3;text-transform:uppercase}
+.ctrl-slider{-webkit-appearance:none;appearance:none;width:84px;height:2px;background:rgba(42,53,64,.15);border-radius:1px;outline:none;cursor:pointer}
+.ctrl-slider::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;background:#2a3540;border:2px solid #f2f1ed;box-shadow:0 1px 4px rgba(0,0,0,.15)}
+.ctrl-slider::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:#2a3540;border:2px solid #f2f1ed}
+.ctrl-val{font-family:'JetBrains Mono',monospace;font-size:10.5px;color:#5a6a7a;min-width:32px;text-align:right}
+.ctrl-btn{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:7px;font-family:'JetBrains Mono',monospace;font-size:10.5px;border:1px solid rgba(42,53,64,.16);background:rgba(255,255,255,.7);color:#2a3540;cursor:pointer;transition:all .18s;white-space:nowrap;font-weight:500}
+.ctrl-btn:hover{background:#fff;border-color:rgba(42,53,64,.3)}
+.ctrl-btn.active{border-color:rgba(var(--ac-rgb),.5);background:var(--ac-soft);color:#1e293b}
+.ctrl-btn:active{transform:scale(.96)}
+.sel-input{font-family:'JetBrains Mono',monospace;font-size:10px;padding:5px 6px;border-radius:7px;border:1px solid rgba(42,53,64,.16);background:rgba(255,255,255,.8);color:#4a5568;outline:none;cursor:pointer}
+
+@keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+.fi{animation:fadeUp .7s ease both}
+.fi1{animation-delay:.08s}.fi2{animation-delay:.18s}.fi3{animation-delay:.3s}.fi4{animation-delay:.45s}
+
+@media(max-width:900px){
+  .main-body{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  .left-panel{border-right:none;padding:16px;max-height:150px}
+  .section-heading{font-size:40px}
+  .nav-center{display:none}
+  .section-desc,.finish-row{display:none}
+  .stats-bar{flex-wrap:wrap}
+  .stats-controls{flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;padding:8px 12px;gap:10px;border-right:none;border-bottom:1px solid rgba(42,53,64,.06)}
+  .stat-cell{flex:1;width:auto;padding:6px 4px}
+  .stat-value{font-size:18px}
+  .viewport-hint{display:none}
+}
+</style>
+</head>
+<body class="home-theme">
+
+<nav class="navbar">
+  <div class="nav-left">
+    <a class="home-link" href="home.html" title="Back to My Laboratory, My Home">← Home</a>
+    <div class="nav-logo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="11" rx="1.5"/><path d="M2 19h20l-2-4H4z"/></svg>
+      laptop
+    </div>
+    <span class="nav-dot"></span>
+    <span class="nav-subtitle">Interactive Explainer</span>
+  </div>
+  <div class="nav-center">Hand Gesture Controlled · 3D Model</div>
+  <div class="nav-right">
+    <div class="theme-switch">
+      <button id="btnHome" class="on">💻 Study</button>
+      <button id="btnGrid">📐 Grid</button>
+    </div>
+    <span class="nav-time" id="navTime"></span>
+    <div class="nav-ws"><span class="ws-dot" id="wsDot"></span><span id="wsLabel">offline</span></div>
+  </div>
+</nav>
+
+<div class="main">
+  <div class="main-body">
+    <div class="left-panel">
+      <div class="section-tag fi">[ exploded view ]</div>
+      <h1 class="section-heading fi fi1">Laptop</h1>
+      <p class="section-desc fi fi2">A whole computer that folds shut and runs on a battery. <b>Close the lid</b> to send it to sleep, plug in the charger, or pick a heavier task and watch battery life fall and the fan wake up.</p>
+      <div class="finish-row fi fi2"><span class="finish-label">Finish</span><div class="chips" id="finishChips"></div></div>
+      <div class="part-tabs fi fi3" id="partTabs"></div>
+      <div class="part-info" id="partInfo">
+        <div class="part-info-name" id="piName"></div>
+        <div class="part-info-tag" id="piTag"></div>
+        <div class="part-info-desc" id="piDesc"></div>
+      </div>
+    </div>
+
+    <div class="viewport" id="stage">
+      <svg id="leaders"></svg>
+      <div id="labels"></div>
+      <div class="loading" id="loading">loading model…</div>
+      <div class="pw-widget">
+        <div class="pw-info">
+          <span class="pw-icon" id="pwIcon">💻</span>
+          <div class="pw-text">
+            <span class="pw-title">Laptop · battery time-lapse ×60</span>
+            <span class="pw-status" id="pwStatus">Starting…</span>
+          </div>
+        </div>
+        <label class="sw-wrap" title="Power on / off">
+          <input type="checkbox" id="pwChk" checked>
+          <span class="sw-track"></span>
+        </label>
+      </div>
+      <div class="viewport-hint fi fi4">drag to orbit · scroll to zoom · click a part</div>
+    </div>
+  </div>
+
+  <div class="stats-bar">
+    <div class="stats-controls">
+      <button id="btnPower" class="ctrl-btn active">⏻ Power</button><button id="btnLid" class="ctrl-btn active">💻 Close lid</button><button id="btnPlug" class="ctrl-btn">🔌 Charger</button><select id="taskSel" class="sel-input"><option value="idle">Task: idle</option><option value="write" selected>Task: typing notes</option><option value="web">Task: web</option><option value="call">Task: video call</option><option value="game">Task: gaming</option></select><div class="ctrl-wrap"><span class="ctrl-label">Load</span><input id="loadSl" class="ctrl-slider" type="range" min="0" max="100" value="8"/><span class="ctrl-val" id="loadVal">8%</span></div><div class="ctrl-wrap"><span class="ctrl-label">Bright</span><input id="briSl" class="ctrl-slider" type="range" min="0" max="100" value="75"/><span class="ctrl-val" id="briVal">75%</span></div>
+      <button id="btnArrows" class="ctrl-btn active">→ Labels</button>
+      <div class="ctrl-wrap">
+        <span class="ctrl-label">Explode</span>
+        <input id="ex" class="ctrl-slider" type="range" min="0" max="100" value="0"/>
+        <span class="ctrl-val" id="exVal">0%</span>
+      </div>
+    </div>
+    <div class="stat-cell"><div class="stat-value" id="batDisp">—</div><div class="stat-label">[ battery ]</div></div><div class="stat-cell"><div class="stat-value" id="timeDisp">—</div><div class="stat-label">[ time left ]</div></div><div class="stat-cell"><div class="stat-value" id="tempDisp">—</div><div class="stat-label">[ chip °c ]</div></div><div class="stat-cell"><div class="stat-value" id="rpmDisp">—</div><div class="stat-label">[ fan rpm ]</div></div>
+  </div>
+</div>
+
+<script type="module">
+const THREE = window.THREE;
+const { RoomEnvironment, RoundedBoxGeometry, mergeVertices } = window.THREE_ADDONS;
+
+{ // WebGL availability check
+  const c = document.createElement('canvas');
+  if(!(c.getContext('webgl2') || c.getContext('webgl'))){
+    window.__fail('Your browser has <b>WebGL turned off</b>. This usually happens after a graphics crash.<br>Fully quit Chrome (⌘Q), reopen it, and try again. If it persists, check <b>chrome://gpu</b> and turn on <i>Settings → System → Use graphics acceleration</i>.');
+    throw new Error('WebGL unavailable');
+  }
+}
+
+const $ = id => document.getElementById(id);
+const ACCENT = '#7c3aed', ACCENT_HEX = parseInt(ACCENT.slice(1), 16);
+const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
+const ease = t => t<=0?0:t>=1?1:t*t*(3-2*t);
+
+// ── Theme + clock ─────────────────────────────────────────────
+function setTheme(t){
+  document.body.classList.toggle('home-theme', t==='home');
+  document.body.classList.toggle('grid-theme', t!=='home');
+  $('btnHome').classList.toggle('on', t==='home');
+  $('btnGrid').classList.toggle('on', t!=='home');
+}
+$('btnHome').onclick = () => setTheme('home');
+$('btnGrid').onclick = () => setTheme('grid');
+(function ck(){ $('navTime').textContent = new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}).toLowerCase(); setTimeout(ck, 10000); })();
+const clockText = () => new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}).replace(/\s?[AP]M/i, '');
+
+// ── Shared state (explode, selection) ─────────────────────────
+let exVal = 0, exTgt = 0, active = null, showArrows = true;
+
+// ── Procedural textures ───────────────────────────────────────
+function canvasTex(w, h, draw, srgb=true){
+  const c = document.createElement('canvas'); c.width=w; c.height=h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  if(srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+  t.userData.canvas = c;
+  return t;
+}
+const brushedTex = canvasTex(512, 512, (g,w,h)=>{
+  g.fillStyle='#e6e6e6'; g.fillRect(0,0,w,h);
+  for(let i=0;i<4000;i++){
+    const v = 185 + Math.random()*70|0;
+    g.strokeStyle=`rgba(${v},${v},${v},${0.25+Math.random()*0.4})`; g.lineWidth=Math.random()*1.2+0.2;
+    const y=Math.random()*h, x=Math.random()*w; g.beginPath(); g.moveTo(x,y); g.lineTo(x+40+Math.random()*260,y); g.stroke();
+  }
+}, false);
+function pcbTex(label, base='#1f5c38', w=512, h=384){
+  return canvasTex(w, h, (g)=>{
+    g.fillStyle=base; g.fillRect(0,0,w,h);
+    g.strokeStyle='rgba(214,180,96,0.5)'; g.lineCap='round';
+    for(let i=0;i<90;i++){ g.lineWidth = Math.random()<.2 ? 5 : 1.6; let x=Math.random()*w, y=Math.random()*h; g.beginPath(); g.moveTo(x,y);
+      for(let k=0;k<4;k++){ if(k%2) x+=(Math.random()-.5)*160; else y+=(Math.random()-.5)*110; g.lineTo(x,y); } g.stroke(); }
+    for(let i=0;i<160;i++){ g.fillStyle='rgba(225,195,110,.8)'; g.beginPath(); g.arc(Math.random()*w, Math.random()*h, 2.2, 0, 7); g.fill(); }
+    for(let i=0;i<40;i++){ g.fillStyle = Math.random()<.5 ? '#2b2b2b' : '#8a6a3a'; g.fillRect(Math.random()*w, Math.random()*h, 7, 4); }
+    g.fillStyle='rgba(255,255,255,.75)'; g.font='bold 15px monospace'; g.fillText(label, 14, h-14);
+  });
+}
+const radialTex = (stops) => canvasTex(256, 256, (g,w,h)=>{
+  const grd=g.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2); stops.forEach(([o,c])=>grd.addColorStop(o,c));
+  g.fillStyle=grd; g.fillRect(0,0,w,h);
+}, false);
+const glowTex = radialTex([[0,'rgba(255,255,255,1)'],[0.35,'rgba(255,255,255,.45)'],[1,'rgba(255,255,255,0)']]);
+const woodTex = canvasTex(1024, 512, (g,w,h)=>{
+  g.fillStyle='#b98c5f'; g.fillRect(0,0,w,h);
+  for(let i=0;i<260;i++){
+    const y = Math.random()*h, a = 0.05+Math.random()*0.12, dark = Math.random()<.6;
+    g.strokeStyle = dark ? `rgba(110,72,40,${a})` : `rgba(235,200,150,${a})`; g.lineWidth = 1+Math.random()*4;
+    g.beginPath(); g.moveTo(0,y); for(let x=0;x<=w;x+=32) g.lineTo(x, y + Math.sin(x*0.006 + i)*6 + Math.sin(x*0.02+i*3)*1.5); g.stroke();
+  }
+  for(let i=0;i<6;i++){ const x=Math.random()*w, y=Math.random()*h; const grd=g.createRadialGradient(x,y,0,x,y,26); grd.addColorStop(0,'rgba(90,55,30,.35)'); grd.addColorStop(1,'rgba(90,55,30,0)'); g.fillStyle=grd; g.beginPath(); g.ellipse(x,y,40,14,0,0,7); g.fill(); }
+});
+// Text label texture for chips, logos and printed markings
+function textTex(lines, {w=256, h=256, bg='#1b1d22', fg='#d7dbe0', font='600 34px Inter,Arial', grad=null, border=null}={}){
+  return canvasTex(w, h, (g)=>{
+    if(grad){ const gr=g.createLinearGradient(0,0,w,h); grad.forEach(([o,c])=>gr.addColorStop(o,c)); g.fillStyle=gr; } else g.fillStyle=bg;
+    g.fillRect(0,0,w,h);
+    if(border){ g.strokeStyle=border; g.lineWidth=6; g.strokeRect(10,10,w-20,h-20); }
+    g.fillStyle=fg; g.textAlign='center'; g.textBaseline='middle';
+    const L = Array.isArray(lines) ? lines : [lines];
+    L.forEach((t,i)=>{ g.font = i===0 ? font : font.replace(/\d+px/, m => Math.round(parseInt(m)*0.55)+'px'); g.fillText(t, w/2, h/2 + (i-(L.length-1)/2)*h*0.2); });
+  });
+}
+
+// ── Renderer / scene ──────────────────────────────────────────
+const stage=$('stage'), lLayer=$('labels'), svgLayer=$('leaders');
+const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setClearColor(0,0);
+stage.insertBefore(renderer.domElement, stage.firstChild);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(32, 1, .05, 300);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+scene.add(new THREE.HemisphereLight(0xffffff, 0xd6d0c4, 0.35));
+const keyL = new THREE.DirectionalLight(0xfff4e8, 2.3);
+keyL.position.set(4, 9, 6); keyL.castShadow = true; keyL.shadow.mapSize.set(1024,1024);
+Object.assign(keyL.shadow.camera, {left:-6,right:6,top:6,bottom:-6,near:1,far:40});
+keyL.shadow.bias = -0.0004; keyL.shadow.normalBias = 0.02; keyL.shadow.radius = 5;
+scene.add(keyL);
+const rimL = new THREE.DirectionalLight(0xe6e0ff, 0.8); rimL.position.set(-6,3,-5); scene.add(rimL);
+const fillL = new THREE.DirectionalLight(0xfff1e0, 0.6); fillL.position.set(-3,2,7); scene.add(fillL);
+function fitShadow(s, y=0){ Object.assign(keyL.shadow.camera, {left:-s,right:s,top:s,bottom:-s}); keyL.shadow.camera.updateProjectionMatrix(); keyL.target.position.set(0,y,0); scene.add(keyL.target); }
+
+// ── Materials & helpers (per part → per-part highlight) ───────
+const PART_MATS = {};
+function reg(id, m){ (PART_MATS[id] ||= []).push(m); m.userData.baseOpacity = m.opacity; m.userData.baseTransparent = m.transparent; return m; }
+function mesh(geo, mat, id){ const o=new THREE.Mesh(geo,mat); o.userData.partId=id; o.castShadow=true; o.receiveShadow=true; return o; }
+const rbox = (w,h,d,r=0.02,s=3) => new RoundedBoxGeometry(w,h,d,s,Math.max(0.0005, Math.min(r, Math.min(w,h,d)/2*0.96)));
+const lathe = (pts, seg=48) => new THREE.LatheGeometry(pts.map(p=>new THREE.Vector2(p[0],p[1])), seg);
+const V = (x,y,z) => new THREE.Vector3(x,y,z);
+const std = (id, o) => reg(id, new THREE.MeshStandardMaterial(o));
+const phys = (id, o) => reg(id, new THREE.MeshPhysicalMaterial(o));
+const basic = (id, o) => { const m = reg(id, new THREE.MeshBasicMaterial(o)); m.userData.glow = true; return m; };
+const glowStd = (id, o) => { const m = std(id, o); m.userData.glow = true; return m; };
+const steel = id => std(id, {color:0xd4d7db, metalness:1, roughness:0.22, roughnessMap:brushedTex});
+const alu = (id, color=0xd9dbde, rough=0.34) => std(id, {color, metalness:0.85, roughness:rough, roughnessMap:brushedTex});
+const black = (id, r=0.5) => std(id, {color:0x151618, roughness:r});
+const copper = id => std(id, {color:0xc7764a, metalness:1, roughness:0.3});
+const gold = id => std(id, {color:0xd4a85a, metalness:1, roughness:0.28});
+// Rounded-rectangle shape (centred)
+function rrShape(w, h, r){
+  const s = new THREE.Shape(), x=-w/2, y=-h/2; r = Math.min(r, w/2, h/2);
+  s.moveTo(x+r,y); s.lineTo(x+w-r,y); s.quadraticCurveTo(x+w,y,x+w,y+r); s.lineTo(x+w,y+h-r); s.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  s.lineTo(x+r,y+h); s.quadraticCurveTo(x,y+h,x,y+h-r); s.lineTo(x,y+r); s.quadraticCurveTo(x,y,x+r,y); return s;
+}
+function rrPath(w, h, r, cx=0, cy=0){ const p = new THREE.Path(); const s = rrShape(w,h,r); s.getPoints(8).forEach((q,i)=> i ? p.lineTo(q.x+cx,q.y+cy) : p.moveTo(q.x+cx,q.y+cy)); return p; }
+// Flat plate (lies in XY, thickness along z) from a shape
+function plate(shape, depth, bevel=0.005){
+  const g = new THREE.ExtrudeGeometry(shape, {depth, bevelEnabled:bevel>0, bevelThickness:bevel, bevelSize:bevel, bevelSegments:2, curveSegments:12});
+  g.translate(0, 0, -depth/2); return g;
+}
+
+const root = new THREE.Group(); scene.add(root);
+const items = [];
+function place(obj, id, home){
+  const p = PARTS.find(q=>q.id===id); if(!p) throw new Error('Unknown part '+id);
+  const anchor = new THREE.Object3D(); anchor.position.fromArray(p.a); obj.add(anchor);
+  items.push({obj, id, anchor, home: home ? home.clone() : obj.position.clone(), ex:new THREE.Vector3(...p.ex), order:p.order});
+  root.add(obj); return obj;
+}
+
+// ── Scenery ───────────────────────────────────────────────────
+function addDesk(w=10, d=6, y=0){
+  const m = new THREE.MeshStandardMaterial({map:woodTex, roughness:0.62, metalness:0});
+  woodTex.repeat.set(1.6, 1);
+  const top = new THREE.Mesh(rbox(w, 0.22, d, 0.04), m); top.position.y = y - 0.11; top.receiveShadow = true; scene.add(top);
+  return top;
+}
+function addFloor(size=30, y=0, opacity=0.2){
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.ShadowMaterial({opacity}));
+  f.rotation.x = -Math.PI/2; f.position.y = y; f.receiveShadow = true; scene.add(f); return f;
+}
+// ── Screen: a canvas you draw the UI on ───────────────────────
+function makeScreen(id, w, h, cw=1024, ch=640){
+  const c = document.createElement('canvas'); c.width=cw; c.height=ch;
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const mat = basic(id, {map:tex, toneMapped:false});
+  const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); o.userData.partId = id;
+  return {mesh:o, tex, mat, c, g:c.getContext('2d'), W:cw, H:ch};
+}
+function roundRect(g, x, y, w, h, r){ g.beginPath(); g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r); g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath(); }
+// ── Fan (axis = local Y) ──────────────────────────────────────
+function makeFan(id, {r=0.3, n=7, frame=true, ring=false, depth=null, color=0x1b1c1f, bladeColor=0x26282c, blower=false}={}){
+  const g = new THREE.Group(), rotor = new THREE.Group(); g.add(rotor);
+  const bm = std(id, {color:bladeColor, roughness:.45});
+  const t = depth ?? r*0.28;
+  rotor.add(mesh(new THREE.CylinderGeometry(r*0.3, r*0.3, t*0.85, 28), bm, id));
+  for(let i=0;i<n;i++){
+    let geo;
+    if(blower){ geo = rbox(r*0.5, t*0.8, r*0.035, r*0.01, 1); geo.translate(r*0.62, 0, 0); }
+    else { geo = rbox(r*0.66, r*0.025, r*0.4, r*0.012, 1); geo.rotateX(0.5); geo.translate(r*0.62, 0, 0); }
+    const b = mesh(geo, bm, id); b.rotation.y = i/n*Math.PI*2 + (blower ? 0.35 : 0); rotor.add(b);
+  }
+  let ringMat = null;
+  if(frame){
+    const fm = std(id, {color, roughness:.6});
+    const s = rrShape(r*2.2, r*2.2, r*0.18); s.holes.push(new THREE.Path().absarc(0,0,r*1.02,0,Math.PI*2,true));
+    const fg = new THREE.ExtrudeGeometry(s, {depth:t, bevelEnabled:false, curveSegments:40}); fg.translate(0,0,-t/2); fg.rotateX(-Math.PI/2);
+    g.add(mesh(fg, fm, id));
+    // stator struts
+    for(let i=0;i<3;i++){ const st = mesh(rbox(r*1.0, t*0.25, r*0.05, 0.004, 1), fm, id); st.position.y = -t*0.38; st.rotation.y = i*Math.PI*2/3; st.geometry.translate(r*0.5,0,0); g.add(st); }
+  }
+  if(ring){
+    ringMat = std(id, {color:0x1a1a1a, roughness:.4, emissive:0xffffff, emissiveIntensity:0}); ringMat.userData.glow = true;
+    const ri = new THREE.Mesh(new THREE.TorusGeometry(r*1.04, r*0.035, 8, 64), ringMat); ri.rotation.x = Math.PI/2; ri.position.y = t*0.5; ri.userData.partId = id; g.add(ri);
+  }
+  return {group:g, rotor, ringMat};
+}
+// ── Chip package (lies flat, top face +Y) ─────────────────────
+function makeChip(id, w, d, h, lines, {sub=0x2e6a3e, lid=false, color='#1b1d22', fg='#cfd5dc', die=true}={}){
+  const g = new THREE.Group();
+  const s = mesh(rbox(w, h*0.35, d, 0.004, 1), std(id, {color:sub, roughness:.6}), id); s.position.y = h*0.175; g.add(s);
+  const tex = textTex(lines, lid ? {grad:[[0,'#d9dce0'],[0.5,'#b5bac1'],[1,'#e1e4e8']], fg:'#3a4048', font:'700 40px Inter,Arial'} : {bg:color, fg, font:'700 40px Inter,Arial'});
+  const top = mesh(rbox(w*(die?0.82:0.96), h*0.65, d*(die?0.82:0.96), 0.006, 2),
+    lid ? std(id, {color:0xffffff, map:tex, metalness:0.8, roughness:0.35}) : std(id, {color:0xffffff, map:tex, roughness:0.35}), id);
+  top.position.y = h*0.35 + h*0.325; g.add(top);
+  return g;
+}
+// ── Particles (airflow, glow) in world space ──────────────────
+function makeFlow(n=90, color=0xbfd8ff, size=0.12, opacity=0.5){
+  const list = [...Array(n)].map(()=>{ const s = new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex, color, transparent:true, depthWrite:false, opacity:0})); s.visible=false; s.userData={life:0, v:new THREE.Vector3()}; scene.add(s); return s; });
+  let idx = 0;
+  return {
+    emit(p, v, life=1.2, sz=size){ const s = list[idx++ % n]; s.position.copy(p); s.userData.v.copy(v); s.userData.life = 1; s.userData.max = life; s.userData.sz = sz; s.visible = true; },
+    update(dt){ list.forEach(s=>{ if(!s.visible) return; const u = s.userData; u.life -= dt/u.max; if(u.life<=0){ s.visible=false; return; }
+      s.position.addScaledVector(u.v, dt); const age = 1-u.life; const sc = u.sz*(0.6+age*0.9); s.scale.set(sc,sc,1); s.material.opacity = Math.sin(age*Math.PI)*opacity; }); },
+    setColor(c){ list.forEach(s=>s.material.color.set(c)); }
+  };
+}
+// ── Status text ───────────────────────────────────────────────
+let flashUntil = 0;
+function flash(msg){ $('pwStatus').textContent = msg; $('pwStatus').style.color = '#b45309'; flashUntil = performance.now() + 2600; }
+function setStatus(msg, color){ if(performance.now() < flashUntil) return; const s = $('pwStatus'); if(s.textContent !== msg) s.textContent = msg; s.style.color = color || ACCENT; }
+function setPowerUI(on){ $('pwChk').checked = on; $('pwIcon').style.filter = on ? '' : 'grayscale(1)'; $('pwIcon').style.opacity = on ? '1' : '.45'; const b = $('btnPower'); if(b) b.classList.toggle('active', on); }
+function chips(list, cur, onPick){
+  const el = $('finishChips'); el.innerHTML = '';
+  Object.entries(list).forEach(([k,v])=>{
+    const b = document.createElement('button'); b.className = 'chip' + (k===cur ? ' on' : ''); b.dataset.k = k;
+    b.innerHTML = `<span class="sw" style="background:${v.sw}"></span>${v.name}${v.small ? ` <small>${v.small}</small>` : ''}`;
+    b.onclick = () => { el.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on', c===b)); onPick(k); };
+    el.appendChild(b);
+  });
+}
+// Smoothly follow a value
+const follow = (cur, tgt, rate, dt) => cur + (tgt-cur)*Math.min(1, rate*dt);
+
+// ════════════════════════════════════════════════════════════
+//  DEVICE
+// ════════════════════════════════════════════════════════════
+// ── Laptop: 14" class, base on the desk (y = 0), keyboard faces up, hinge at the back (−z) ──
+const BW = 3.04, BD = 2.15, BT = 0.13, LH = 2.08;
+const HINGE = V(0, BT, -1.0);
+const KW = 2.45, KZ = -0.33, TPZ = 0.67;
+const SCW = 2.86, SCH = 1.82, SCY = 1.06;
+const PARTS=[
+  {id:'lid',      name:'Display Lid',            tag:'structure', order:.90, ex:[0, 0.35, -2.3], a:[1.2, 1.9, -0.045],  side:'right',
+   desc:'The aluminium back of the screen. Wi-Fi and Bluetooth antennas hide along its hinge edge, where the signal can get out past the metal.'},
+  {id:'display',  name:'Liquid Retina Display',  tag:'display',   order:.84, ex:[0, 0.35, -1.45],a:[-1.0, 1.25, 0.008], side:'left',
+   desc:'A bright, thin LCD (about 3000 × 1900 pixels) under a glass cover. The backlight is the single biggest user of battery power, so brightness changes battery life a lot.'},
+  {id:'camera',   name:'Webcam & Mics',          tag:'video',     order:.78, ex:[0, 0.85, -1.0], a:[0.02, 2.02, 0.008], side:'right',
+   desc:'A 1080p camera in the top border with an image processor that cleans up the picture. A green light always comes on in hardware when the camera is in use.'},
+  {id:'keyboard', name:'Backlit Keyboard',       tag:'input',     order:.86, ex:[0, 1.75, 0],    a:[-1.05, 0.13, -0.6], side:'left',
+   desc:'Scissor-switch keys travel about 1 mm. A light guide under the keys spreads LED light so the letters glow in the dark. The top-right key is a fingerprint sensor.'},
+  {id:'trackpad', name:'Force Touch Trackpad',   tag:'input',     order:.80, ex:[0, 1.45, 0.25], a:[0.55, 0.13, 0.85],  side:'right',
+   desc:'A glass pad that never actually clicks. Pressure sensors feel how hard you press and a "Taptic" vibration motor fakes the click — so it clicks the same everywhere.'},
+  {id:'topcase',  name:'Top Case & Hinge',       tag:'structure', order:.70, ex:[0, 1.15, 0],    a:[1.35, 0.13, -1.0],  side:'right',
+   desc:'One block of milled aluminium forms the keyboard deck. The hinge is tuned so you can open the lid with one finger while it still holds any angle.'},
+  {id:'speakers', name:'Stereo Speakers',        tag:'audio',     order:.62, ex:[0, 0.55, 0],    a:[-1.37, 0.09, 0.1],  side:'left',
+   desc:'A speaker on each side of the keyboard, firing up through the grilles. Paired woofers cancel each other\'s vibration.'},
+  {id:'cooling',  name:'Heat Pipe & Fan',        tag:'cooling',   order:.55, ex:[0, 0.92, 0],    a:[-0.95, 0.08, -0.6], side:'left',
+   desc:'A sealed copper pipe with a little liquid inside carries heat from the chip to fins at the back, where a small fan blows it out. At light work the fan stays off — completely silent.'},
+  {id:'soc',      name:'SoC Chip',               tag:'brain',     order:.48, ex:[0, 0.62, 0],    a:[0.12, 0.07, -0.55], side:'right',
+   desc:'CPU, graphics, neural engine and memory in one package. Doing everything on one chip saves power, which is why the battery lasts so long.'},
+  {id:'board',    name:'Logic Board',            tag:'electronics',order:.40,ex:[0, 0.35, 0],    a:[0.6, 0.05, -0.75],  side:'right',
+   desc:'Holds the SSD storage chips, power controllers, Thunderbolt ports and the charging circuit that decides how fast to fill the battery.'},
+  {id:'battery',  name:'Lithium-Polymer Battery',tag:'power',     order:.30, ex:[0, 0.3, 0.15],  a:[-0.95, 0.06, 0.68], side:'left',
+   desc:'Six flat cells (about 70 Wh) glued into the case fill most of the inside. Charging slows down near full to protect the cells.'},
+  {id:'bottom',   name:'Bottom Case',            tag:'enclosure', order:.15, ex:[0, -0.55, 0],   a:[0.9, 0.0, 0.9],     side:'right',
+   desc:'Aluminium bottom plate with rubber feet that lift the laptop slightly so air can flow underneath.'},
+];
+const FINISH = {
+  grey:      {name:'Space Grey', sw:'#7d8085', c:0x7d8085},
+  silver:    {name:'Silver',     sw:'#d7d9dc', c:0xd7d9dc},
+  midnight:  {name:'Midnight',   sw:'#2e3641', c:0x2e3641},
+  starlight: {name:'Starlight',  sw:'#e3d9c6', c:0xe3d9c6},
+};
+let finish = 'grey';
+addDesk(12, 8); fitShadow(4.5, 0.6);
+
+const shellMats = [];
+const flatXZ = (shape, depth, y) => { const g = plate(shape, depth, 0.004); g.rotateX(-Math.PI/2); g.translate(0, y, 0); return g; };  // shape y → world −z
+
+// ── Bottom case ──
+{
+  const g = new THREE.Group(), m = alu('bottom', FINISH.grey.c, 0.4); shellMats.push(m);
+  g.add(mesh(flatXZ(rrShape(BW, BD, 0.12), 0.03, 0.019), m, 'bottom'));
+  const fm = black('bottom', 0.9);
+  [[-1.3,-0.9],[1.3,-0.9],[-1.3,0.9],[1.3,0.9]].forEach(([x,z])=>{ const f = mesh(new THREE.CylinderGeometry(0.07,0.07,0.012,20), fm, 'bottom'); f.position.set(x, 0.006, z); g.add(f); });
+  place(g, 'bottom');
+}
+// ── Battery (6 cells) ──
+let cellMats = [];
+{
+  const g = new THREE.Group();
+  const tex = textTex(['Li-Po', '11.4 V · 70 Wh'], {w:256, h:160, bg:'#2b2f36', fg:'#9aa3ad', font:'700 34px Inter,Arial'});
+  for(const x of [-0.95, 0, 0.95]) for(const z of [0.18, 0.7]){
+    const m = glowStd('battery', {color:0xffffff, map:tex, roughness:.5, emissive:0x22c55e, emissiveIntensity:0}); cellMats.push(m);
+    const c = mesh(rbox(0.86, 0.034, 0.48, 0.01), m, 'battery'); c.position.set(x, 0.05, z); g.add(c);
+  }
+  place(g, 'battery');
+}
+// ── Logic board ──
+{
+  const g = new THREE.Group();
+  const b = mesh(rbox(1.5, 0.012, 0.62, 0.008), std('board', {map:pcbTex('LOGIC-14'), roughness:.55}), 'board'); b.position.set(0.15, 0.045, -0.62); g.add(b);
+  const add = (w,d,x,z,c=0x1d1f23,h=0.012) => { const o = mesh(rbox(w,h,d,0.003), std('board', {color:c, roughness:.4}), 'board'); o.position.set(x, 0.051+h/2, z); g.add(o); };
+  add(0.22,0.14,0.62,-0.75); add(0.22,0.14,0.62,-0.5); add(0.12,0.1,-0.35,-0.8,0x8e9399); add(0.1,0.1,-0.4,-0.45);
+  [-0.88, -0.6].forEach(z => add(0.12, 0.08, 0.86, z, 0x9ca3af, 0.03));  // USB-C ports
+  place(g, 'board');
+}
+// ── SoC ──
+{
+  const g = makeChip('soc', 0.34, 0.34, 0.026, ['SoC', '10-core'], {});
+  g.position.set(0.12, 0.051, -0.58);
+  const wrap = new THREE.Group(); wrap.add(g); place(wrap, 'soc');
+}
+// ── Heat pipe, fins & fan ──
+let fanRotor;
+{
+  const g = new THREE.Group(), cu = copper('cooling');
+  const pipe = new THREE.CatmullRomCurve3([V(0.12,0.088,-0.58), V(-0.3,0.088,-0.62), V(-0.7,0.088,-0.75), V(-0.95,0.088,-0.92)]);
+  const pm = mesh(new THREE.TubeGeometry(pipe, 40, 0.035, 10), cu, 'cooling'); pm.scale.set(1, 0.5, 1); pm.position.y = 0.044; g.add(pm);
+  const pad = mesh(rbox(0.3, 0.012, 0.3, 0.004), cu, 'cooling'); pad.position.set(0.12, 0.084, -0.58); g.add(pad);
+  const fin = new THREE.InstancedMesh(new THREE.BoxGeometry(0.008, 0.05, 0.12), cu, 22); fin.userData.partId = 'cooling';
+  const o = new THREE.Object3D(); for(let i=0;i<22;i++){ o.position.set(-1.2+i*0.022, 0.085, -0.95); o.updateMatrix(); fin.setMatrixAt(i, o.matrix); } g.add(fin);
+  const f = makeFan('cooling', {r:0.21, n:28, depth:0.05, frame:false, blower:true, bladeColor:0x2a2c30});
+  f.group.position.set(-0.95, 0.08, -0.6); g.add(f.group); fanRotor = f.rotor;
+  const housing = mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.006, 40), std('cooling', {color:0x2b2d31, roughness:.5}), 'cooling'); housing.position.set(-0.95, 0.107, -0.6); g.add(housing);
+  place(g, 'cooling');
+}
+// ── Speakers ──
+const grilleTex = canvasTex(64, 256, (g,w,h)=>{ g.fillStyle='#1d1f23'; g.fillRect(0,0,w,h); g.fillStyle='#050506'; for(let y=6;y<h;y+=8) for(let x=6+(y/8%2)*4;x<w;x+=8){ g.beginPath(); g.arc(x,y,2.2,0,7); g.fill(); } });
+{
+  const g = new THREE.Group(), bm = black('speakers', 0.7);
+  [-1.37, 1.37].forEach(x=>{
+    const box = mesh(rbox(0.2, 0.05, 1.0, 0.01), bm, 'speakers'); box.position.set(x, 0.07, KZ+0.05); g.add(box);
+    const gr = mesh(new THREE.PlaneGeometry(0.16, 0.95), std('speakers', {map:grilleTex, roughness:.6}), 'speakers'); gr.rotation.x = -Math.PI/2; gr.position.set(x, 0.124, KZ+0.05); g.add(gr);
+  });
+  place(g, 'speakers');
+}
+// ── Top case (keyboard well, trackpad & grille openings) + hinge ──
+{
+  const g = new THREE.Group(), m = alu('topcase', FINISH.grey.c, 0.34); shellMats.push(m);
+  const s = rrShape(BW, BD, 0.12);
+  s.holes.push(rrPath(KW+0.04, 1.12, 0.03, 0, -KZ));
+  s.holes.push(rrPath(1.27, 0.72, 0.04, 0, -TPZ));
+  s.holes.push(rrPath(0.17, 0.96, 0.02, -1.37, -(KZ+0.05)));
+  s.holes.push(rrPath(0.17, 0.96, 0.02, 1.37, -(KZ+0.05)));
+  g.add(mesh(flatXZ(s, 0.07, 0.095), m, 'topcase'));
+  const hm = std('topcase', {color:0x2a2c30, metalness:.6, roughness:.4});
+  const h = mesh(new THREE.CylinderGeometry(0.055, 0.055, 2.3, 24), hm, 'topcase'); h.rotation.z = Math.PI/2; h.position.set(0, BT-0.01, -1.0); g.add(h);
+  place(g, 'topcase');
+}
+// ── Keyboard (instanced keys over a glowing light-guide plate) ──
+let kbGlow, keys, keyList = [];
+{
+  const g = new THREE.Group();
+  kbGlow = glowStd('keyboard', {color:0x15171a, emissive:0xffffff, emissiveIntensity:0, roughness:.6});
+  const base = mesh(rbox(KW+0.03, 0.01, 1.1, 0.004), kbGlow, 'keyboard'); base.position.set(0, 0.1, KZ); g.add(base);
+  const km = std('keyboard', {color:0x16181b, roughness:.55});
+  const rows = [[-0.78, 14, 0.07], [-0.615, 14, 0.15], [-0.44, 14, 0.15], [-0.265, 14, 0.15], [-0.09, 13, 0.15]];
+  rows.forEach(([z, n, d])=>{ const pitch = KW/n; for(let i=0;i<n;i++) keyList.push({x:-KW/2 + pitch*(i+0.5), z:KZ+z+0.34, w:pitch-0.025, d, down:0}); });
+  // bottom row: modifiers + space bar + arrows
+  [[-1.1,0.2],[-0.86,0.2],[-0.62,0.22],[0.0,0.95],[0.62,0.22],[0.86,0.18],[1.08,0.18]].forEach(([x,w])=> keyList.push({x, z:KZ+0.425, w, d:0.15, down:0}));
+  keys = new THREE.InstancedMesh(rbox(1, 0.02, 1, 0.006), km, keyList.length); keys.userData.partId = 'keyboard'; keys.castShadow = true;
+  g.add(keys);
+  const tid = mesh(rbox(0.15, 0.021, 0.07, 0.01), std('keyboard', {color:0x0d0e10, roughness:.15, metalness:.5}), 'keyboard');
+  const fnRow = keyList.filter(k => Math.abs(k.d-0.07) < 1e-3); const last = fnRow[fnRow.length-1]; last.w = 0.0001; tid.position.set(last.x, 0.118, last.z); g.add(tid);
+  place(g, 'keyboard');
+}
+const kO = new THREE.Object3D();
+function layoutKeys(){ keyList.forEach((k,i)=>{ kO.position.set(k.x, 0.117 - k.down*0.01, k.z); kO.scale.set(k.w, 1, k.d); kO.updateMatrix(); keys.setMatrixAt(i, kO.matrix); }); keys.instanceMatrix.needsUpdate = true; }
+layoutKeys();
+// ── Trackpad ──
+{
+  const g = new THREE.Group();
+  const tp = mesh(rbox(1.25, 0.012, 0.7, 0.005), phys('trackpad', {color:FINISH.grey.c, roughness:.25, metalness:.3, clearcoat:.6}), 'trackpad'); tp.position.set(0, 0.122, TPZ); g.add(tp);
+  const tap = mesh(rbox(0.5, 0.03, 0.1, 0.006), black('trackpad'), 'trackpad'); tap.position.set(0, 0.098, TPZ+0.2); g.add(tap);
+  shellMats.push(tp.material);
+  place(g, 'trackpad');
+}
+
+// ── Lid parts (built in lid space: hinge at origin, lid up +y, screen faces +z) ──
+const lidObjs = [];
+function lidPart(id, build){ const g = new THREE.Group(); build(g); g.position.copy(HINGE); place(g, id, HINGE); lidObjs.push(g); }
+lidPart('lid', g=>{
+  const m = alu('lid', FINISH.grey.c, 0.36); shellMats.push(m);
+  const s = mesh(plate(rrShape(BW, LH, 0.12), 0.04, 0.004), m, 'lid'); s.position.set(0, LH/2, -0.024); g.add(s);
+});
+const scr = makeScreen('display', SCW, SCH, 1280, 815);
+lidPart('display', g=>{
+  const gl = mesh(plate(rrShape(BW-0.03, LH-0.03, 0.1), 0.006, 0), phys('display', {color:0x050608, roughness:.08, clearcoat:1}), 'display'); gl.position.set(0, LH/2, 0.0015); g.add(gl);
+  scr.mesh.position.set(0, SCY, 0.0055); g.add(scr.mesh);
+});
+let camLed;
+lidPart('camera', g=>{
+  const lens = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.006, 20), phys('camera', {color:0x0b0d14, roughness:.05, clearcoat:1}), 'camera'); lens.rotation.x = Math.PI/2; lens.position.set(0, 2.02, 0.006); g.add(lens);
+  camLed = glowStd('camera', {color:0x111111, emissive:0x22c55e, emissiveIntensity:0});
+  const led = mesh(new THREE.SphereGeometry(0.006, 8, 6), camLed, 'camera'); led.position.set(0.05, 2.02, 0.006); g.add(led);
+  const mod = mesh(rbox(0.36, 0.05, 0.004, 0.002), std('camera', {color:0x1f5c38, roughness:.6}), 'camera'); mod.position.set(0, 2.02, 0.001); g.add(mod);
+});
+
+// ── Charger (MagSafe-style magnetic connector) — scenery ──
+const charger = new THREE.Group(); scene.add(charger);
+let magLed;
+{
+  const cm = new THREE.MeshStandardMaterial({color:0xd9dbde, metalness:.8, roughness:.3});
+  const plug = new THREE.Mesh(rbox(0.22, 0.05, 0.08, 0.02), cm); plug.position.set(-BW/2-0.11, 0.065, -0.55); plug.castShadow = true; charger.add(plug);
+  magLed = new THREE.MeshStandardMaterial({color:0x111111, emissive:0xf59e0b, emissiveIntensity:2});
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), magLed); led.position.set(-BW/2-0.1, 0.092, -0.55); charger.add(led);
+  const path = new THREE.CatmullRomCurve3([V(-BW/2-0.22,0.065,-0.55), V(-1.9,0.04,-0.6), V(-2.4,0.02,-0.2), V(-3.4,0.02,0.4), V(-5,0.02,0.6)]);
+  const cable = new THREE.Mesh(new THREE.TubeGeometry(path, 60, 0.02, 8), new THREE.MeshStandardMaterial({color:0xd9dbde, roughness:.7})); cable.castShadow = true; charger.add(cable);
+}
+
+// ── State ─────────────────────────────────────────────────────
+const TASKS = { idle:{name:'Idle', load:3}, write:{name:'Typing notes', load:8}, web:{name:'Web browsing', load:15}, call:{name:'Video call', load:35}, game:{name:'Gaming', load:92} };
+let power = true, lidT = 112, lidA = 112, task = 'write', loadTgt = 8, load = 0, temp = 32, rpm = 0, watts = 0, battery = 82, plugged = false, bri = 75;
+let typed = '', typeAcc = 0;
+const SAMPLE = 'How a laptop works:\n- The SoC does the thinking.\n- The battery stores ~70 Wh.\n- The heat pipe moves heat to the fan.\n- Close the lid and it sleeps instantly.\n';
+
+const awake = () => power && lidA > 40;
+function devTogglePower(){ devSetPower(!power); }
+function devSetPower(on){ power = on; setPowerUI(on); }
+function setLoad(v){ loadTgt = clamp(v, 0, 100); $('loadSl').value = loadTgt; $('loadVal').textContent = Math.round(loadTgt)+'%'; }
+function devSpeed(v){ setLoad(v); }
+$('btnPower').onclick = devTogglePower;
+$('btnLid').onclick = () => { lidT = lidT > 50 ? 0 : 112; $('btnLid').classList.toggle('active', lidT > 50); $('btnLid').textContent = lidT > 50 ? '💻 Close lid' : '💻 Open lid'; };
+$('btnPlug').onclick = () => { plugged = !plugged; $('btnPlug').classList.toggle('active', plugged); };
+$('taskSel').onchange = e => { task = e.target.value; setLoad(TASKS[task].load); };
+$('loadSl').oninput = e => setLoad(+e.target.value);
+$('briSl').oninput = e => { bri = +e.target.value; $('briVal').textContent = bri+'%'; };
+function applyFinish(k){ finish = k; shellMats.forEach(m => m.color.setHex(FINISH[k].c)); }
+chips(FINISH, finish, applyFinish);
+
+// ── Screen drawing ────────────────────────────────────────────
+function drawScreen(){
+  const {g, W, H} = scr;
+  if(!awake()){ g.fillStyle = '#030304'; g.fillRect(0,0,W,H); scr.tex.needsUpdate = true; return; }
+  const wg = g.createLinearGradient(0,0,W,H); wg.addColorStop(0,'#3b2a6b'); wg.addColorStop(0.5,'#c2410c'); wg.addColorStop(1,'#f59e0b'); g.fillStyle = wg; g.fillRect(0,0,W,H);
+  // menu bar with battery
+  g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0,0,W,30);
+  g.fillStyle = '#fff'; g.font = '600 15px Inter,Arial'; g.textAlign = 'left'; g.fillText('●    Notes    File    Edit    Format    View', 18, 20);
+  g.textAlign = 'right'; g.fillText(clockText(), W-18, 20);
+  const bx = W-140; g.strokeStyle = '#fff'; g.lineWidth = 2; roundRect(g, bx, 9, 34, 14, 3); g.stroke(); g.fillRect(bx+35, 13, 3, 6);
+  g.fillStyle = battery < 15 ? '#f87171' : plugged ? '#4ade80' : '#fff'; g.fillRect(bx+2, 11, 30*battery/100, 10);
+  g.fillStyle = '#fff'; g.fillText(`${Math.round(battery)}%${plugged ? ' ⚡' : ''}`, bx-8, 20);
+  // app window
+  const x = 120, y = 70, w = W-240, h = H-170;
+  g.shadowColor = 'rgba(0,0,0,.4)'; g.shadowBlur = 36; roundRect(g, x, y, w, h, 14);
+  g.fillStyle = task === 'game' ? '#0b1020' : task === 'call' ? '#1f2937' : '#fffdf7'; g.fill(); g.shadowBlur = 0;
+  ['#ff5f57','#febc2e','#28c840'].forEach((c,i)=>{ g.fillStyle = c; g.beginPath(); g.arc(x+22+i*22, y+20, 7, 0, 7); g.fill(); });
+  if(task === 'game'){
+    // simple racing-lines game scene
+    for(let i=0;i<12;i++){ const z = ((t*2 + i/12) % 1); const yy = y+h*0.45 + z*z*h*0.5; g.fillStyle = `rgba(250,204,21,${z})`; g.fillRect(x+w/2-4-z*6, yy, 8+z*12, 6+z*20); }
+    g.fillStyle = '#22d3ee'; g.beginPath(); g.moveTo(x+w/2, y+h-120); g.lineTo(x+w/2-50, y+h-40); g.lineTo(x+w/2+50, y+h-40); g.fill();
+    g.fillStyle = '#e5e7eb'; g.font = '700 22px Inter,Arial'; g.textAlign = 'left'; g.fillText(`FPS ${Math.round(40 + load*0.6)}`, x+30, y+70);
+  } else if(task === 'call'){
+    const tile = (tx, ty, tw, th, c, label) => { roundRect(g, tx, ty, tw, th, 12); g.fillStyle = c; g.fill(); g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.arc(tx+tw/2, ty+th*0.42, th*0.16, 0, 7); g.fill(); g.beginPath(); g.ellipse(tx+tw/2, ty+th*0.82, th*0.28, th*0.2, 0, Math.PI, 0); g.fill(); g.fillStyle = '#fff'; g.font = '600 16px Inter,Arial'; g.textAlign = 'left'; g.fillText(label, tx+14, ty+th-14); };
+    tile(x+30, y+50, (w-90)/2, h-90, '#2563eb', 'Teacher'); tile(x+60+(w-90)/2, y+50, (w-90)/2, h-90, '#0f766e', 'You');
+  } else {
+    g.fillStyle = '#1f2937'; g.textAlign = 'left'; g.font = '700 30px Inter,Arial'; g.fillText(task === 'web' ? 'Reading: How chips are made' : 'My notes', x+40, y+80);
+    g.font = '400 22px Inter,Arial'; g.fillStyle = '#374151';
+    const txt = task === 'web' ? SAMPLE : typed; const lines = txt.split('\n');
+    lines.forEach((l, i)=> g.fillText(l, x+40, y+130+i*36));
+    if(task !== 'web' && Math.floor(t*2)%2){ const last = lines[lines.length-1]; g.fillRect(x+42+g.measureText(last).width, y+110+(lines.length-1)*36, 2, 26); }
+  }
+  g.fillStyle = `rgba(0,0,0,${(1-bri/100)*0.8})`; g.fillRect(0,0,W,H);
+  scr.tex.needsUpdate = true;
+}
+
+// ── Simulation ────────────────────────────────────────────────
+let drawAcc = 1, keyAcc = 0;
+const flow = makeFlow(60, 0xffc9a0, 0.12, 0.35), tmpV = new THREE.Vector3();
+function devTick(dt, t){
+  // lid: opens to ~95° while exploded so its layers line up
+  const want = lerp(lidT, 95, ease(exVal*3));
+  lidA = follow(lidA, want, 4, dt);
+  const rx = THREE.MathUtils.degToRad(90 - lidA);
+  lidObjs.forEach(o => o.rotation.x = rx);
+  const on = awake();
+  const L = on ? loadTgt + (loadTgt > 5 ? Math.sin(t*2.1)*3 + Math.sin(t*4.7)*2 : 0) : 0;
+  load = follow(load, clamp(L, 0, 100), 2.5, dt);
+  temp = follow(temp, on ? 33 + load*0.62 : 27, 0.35, dt);
+  rpm = follow(rpm, on && temp > 52 ? 1200 + (temp-52)*120 : 0, 1, dt);
+  watts = !power ? 0 : !on ? 0.6 : 3 + load*0.42 + bri*0.06;
+  // battery (time-lapse ×60)
+  const full = battery >= 100;
+  if(plugged) battery = Math.min(100, battery + dt * (battery < 80 ? 0.9 : 0.25));
+  else battery = Math.max(0, battery - dt * watts * 0.03);
+  if(battery <= 0 && power){ power = false; setPowerUI(false); flash('🔋 Battery empty — plug in the charger'); }
+  charger.visible = plugged; magLed.emissive.setHex(full ? 0x22c55e : 0xf59e0b);
+  cellMats.forEach(m => m.emissiveIntensity = plugged && !full ? 0.18 + 0.1*Math.sin(t*3) : 0);
+  fanRotor.rotation.y -= rpm/60*Math.PI*2*dt*0.1;
+  kbGlow.emissiveIntensity = on ? 0.9*bri/100 : 0;
+  camLed.emissiveIntensity = on && task === 'call' ? 3 : 0;
+  // typing: text appears and keys go down
+  keyAcc += dt;
+  if(on && (task === 'write' || task === 'game') && keyAcc > (task === 'game' ? 0.12 : 0.09)){
+    keyAcc = 0;
+    const k = keyList[Math.floor(Math.random()*(keyList.length-7))]; k.down = 1;
+    if(task === 'write'){ typed += SAMPLE[typed.length % SAMPLE.length]; if(typed.length > SAMPLE.length) typed = ''; }
+  }
+  let moved = false; keyList.forEach(k=>{ if(k.down > 0){ k.down = Math.max(0, k.down - dt*9); moved = true; } }); if(moved) layoutKeys();
+  if(on && rpm > 0 && exVal < 0.05 && Math.random() < rpm/5000){ flow.emit(tmpV.set(-1.2 + Math.random()*0.5, 0.12, -1.08), V(0, 0.15, -0.6), 1.3); }
+  flow.update(dt);
+  drawAcc += dt; if(drawAcc > 1/12){ drawAcc = 0; drawScreen(); }
+  $('batDisp').textContent = Math.round(battery)+'%';
+  const hrs = plugged ? null : (70*battery/100) / Math.max(0.5, watts);
+  $('timeDisp').textContent = plugged ? (full ? 'full' : '⚡') : !power ? '—' : hrs > 99 ? '99h' : `${Math.floor(hrs)}h${String(Math.floor((hrs%1)*60)).padStart(2,'0')}`;
+  $('tempDisp').textContent = Math.round(temp)+'°';
+  $('rpmDisp').textContent = rpm < 50 ? 'off' : Math.round(rpm).toLocaleString();
+  setStatus(!power ? 'Off — press Power' : !on ? '😴 Lid closed — asleep (uses almost no power)' :
+    `${TASKS[task].name} · ${Math.round(battery)}%${plugged ? (full ? ' · fully charged' : ' · charging') : ''}${rpm < 50 ? ' · fan off, silent' : ''}`,
+    !power ? '#64748b' : battery < 15 && !plugged ? '#b45309' : ACCENT);
+}
+function devHash(q){
+  if(q.get('lid') === '0'){ lidT = lidA = 0; }
+  if(q.get('plug') === '1'){ plugged = true; $('btnPlug').classList.add('active'); }
+  if(q.has('task') && TASKS[q.get('task')]){ task = q.get('task'); $('taskSel').value = task; setLoad(TASKS[task].load); }
+}
+const CAM = {yaw:28, pitch:24, dist:8.6, ty:0.75, exD:5.5, exTy:1.0, exTz:-0.8, minD:4, maxD:24, minP:2, maxP:85};
+setPowerUI(true);
+
+// ════════════════════════════════════════════════════════════
+
+// ── Part list ─────────────────────────────────────────────────
+PARTS.forEach(p=>{
+  const t = document.createElement('div'); t.className='part-tab'; t.dataset.id=p.id;
+  t.innerHTML = `<span class="part-tab-name">${p.name}</span><span class="part-tab-tag">[ ${p.tag} ]</span>`;
+  t.onclick = () => selectPart(p.id);
+  $('partTabs').appendChild(t);
+});
+
+// ── Callout labels ────────────────────────────────────────────
+const lblEls = {};
+function buildLabels(){
+  svgLayer.innerHTML = `<defs>
+    <marker id="dN" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6"><circle cx="5" cy="5" r="4" fill="#334155" stroke="#fff" stroke-width="1.5"/></marker>
+    <marker id="dA" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="8" markerHeight="8"><circle cx="5" cy="5" r="4" fill="${ACCENT}" stroke="#fff" stroke-width="1.5"/></marker></defs>`;
+  PARTS.forEach(p=>{
+    const d = document.createElement('div'); d.className='lbl'; d.innerHTML = `${p.name} <i>[ ${p.tag} ]</i>`;
+    d.onclick = () => selectPart(p.id); lLayer.appendChild(d);
+    const path = document.createElementNS('http://www.w3.org/2000/svg','path'); path.setAttribute('fill','none'); svgLayer.appendChild(path);
+    lblEls[p.id] = {d, path, side:p.side, w:0};
+  });
+}
+const prj = new THREE.Vector3();
+function updateLabels(w, h){
+  const show = showArrows && (exVal > .05 || !!active);
+  const cols = {left:[], right:[]};
+  items.forEach(it=>{
+    const e = lblEls[it.id];
+    it.anchor.getWorldPosition(prj); prj.project(camera);
+    const on = show && (!active || active===it.id) && prj.z < 1;
+    e.d.classList.toggle('show', on); e.d.classList.toggle('sel', active===it.id);
+    if(!on){ e.path.setAttribute('stroke-opacity','0'); e.path.removeAttribute('marker-end'); return; }
+    if(!e.w) e.w = e.d.offsetWidth;
+    cols[e.side].push({e, id:it.id, px:(prj.x*.5+.5)*w, py:(-prj.y*.5+.5)*h});
+  });
+  const GAP=31, TOP=84, BOT=h-40;
+  for(const side of ['left','right']){
+    const list = cols[side].sort((a,b)=>a.py-b.py);
+    list.forEach((l,i)=>{ l.y = Math.max(l.py, TOP, i ? list[i-1].y+GAP : -Infinity); });
+    for(let i=list.length-1;i>=0;i--) list[i].y = Math.min(list[i].y, i<list.length-1 ? list[i+1].y-GAP : BOT);
+    list.forEach(l=>{
+      const {e,px,py,y} = l, sel = active===l.id, edge = side==='left' ? 20 : w-20;
+      e.d.style.left = edge+'px'; e.d.style.top = y+'px';
+      e.d.style.transform = side==='left' ? 'translate(0,-50%)' : 'translate(-100%,-50%)';
+      const sx = side==='left' ? edge+e.w+6 : edge-e.w-6;
+      const ex = side==='left' ? Math.max(sx+12, px-40) : Math.min(sx-12, px+40);
+      e.path.setAttribute('d', `M ${sx},${y} L ${ex},${y} L ${px},${py}`);
+      e.path.setAttribute('stroke', sel ? ACCENT : '#475569');
+      e.path.setAttribute('stroke-width', sel ? '2' : '1.2');
+      e.path.setAttribute('stroke-opacity', sel ? '1' : '.75');
+      e.path.setAttribute('marker-end', sel ? 'url(#dA)' : 'url(#dN)');
+    });
+  }
+}
+
+// ── Selection ────────────────────────────────────────────────
+function selectPart(id){
+  active = (active===id) ? null : id;
+  for(const [pid, mats] of Object.entries(PART_MATS)){
+    const on = active===pid, dim = !!active && !on;
+    mats.forEach(m=>{
+      if(!m.userData.glow && m.emissive){ m.emissive.setHex(on ? ACCENT_HEX : 0); m.emissiveIntensity = on ? 0.28 : 0; }
+      m.transparent = dim || m.userData.baseTransparent;
+      m.opacity = dim ? 0.08 : m.userData.baseOpacity;
+      m.depthWrite = !dim && !m.userData.baseTransparent;
+      m.needsUpdate = true;
+    });
+  }
+  document.querySelectorAll('.part-tab').forEach(t=>t.classList.toggle('active', t.dataset.id===active));
+  const info = $('partInfo'), p = PARTS.find(q=>q.id===active);
+  if(!p){ info.classList.remove('show'); return; }
+  $('piName').textContent = p.name; $('piTag').textContent = '[ '+p.tag+' ]'; $('piDesc').textContent = p.desc;
+  info.classList.add('show');
+}
+
+// ── Explode / labels controls ────────────────────────────────
+function setExplode(v){ exTgt = v/100; $('ex').value = v; $('exVal').textContent = Math.round(v)+'%'; }
+$('ex').oninput = e => setExplode(+e.target.value);
+$('btnArrows').onclick = () => { showArrows = !showArrows; $('btnArrows').classList.toggle('active', showArrows); if(showArrows && exVal < .1 && !active) setExplode(60); };
+$('pwChk').onchange = () => devTogglePower();
+
+// ── Pointer: orbit the camera (devices may claim a drag first) ──
+let yaw=CAM.yaw, pitch=CAM.pitch, yawT=CAM.yaw, pitchT=CAM.pitch, dist=CAM.dist, distT=CAM.dist;
+const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function setNdc(e){ const rc = renderer.domElement.getBoundingClientRect(); ndc.set(((e.clientX-rc.left)/rc.width)*2-1, -((e.clientY-rc.top)/rc.height)*2+1); raycaster.setFromCamera(ndc, camera); }
+let drag=false, devDrag=false, mv=0, lx=0, ly=0;
+renderer.domElement.addEventListener('pointerdown', e=>{
+  drag = true; mv = 0; lx = e.clientX; ly = e.clientY; setNdc(e);
+  if(typeof devPointerDown === 'function' && devPointerDown(e)){ devDrag = true; return; }
+  stage.classList.add('drag');
+});
+addEventListener('pointerup', e=>{
+  if(devDrag){ devDrag = false; drag = false; if(typeof devPointerUp === 'function') devPointerUp(e); return; }
+  if(drag && mv < 5){ setNdc(e); const h = raycaster.intersectObjects(root.children, true).find(x => x.object.userData.partId && x.object.visible && (!active || active===x.object.userData.partId)); if(h) selectPart(h.object.userData.partId); else if(active) selectPart(active); }
+  drag = false; stage.classList.remove('drag');
+});
+addEventListener('pointermove', e=>{
+  if(!drag){ if(typeof devPointerHover === 'function' && e.target === renderer.domElement){ setNdc(e); devPointerHover(e); } return; }
+  const dx=e.clientX-lx, dy=e.clientY-ly; mv += Math.abs(dx)+Math.abs(dy); lx=e.clientX; ly=e.clientY;
+  if(devDrag){ setNdc(e); devPointerMove(e); return; }
+  yawT += dx*.32; pitchT = clamp(pitchT+dy*.28, CAM.minP ?? 4, CAM.maxP ?? 80);
+});
+stage.addEventListener('wheel', e=>{ e.preventDefault(); distT = clamp(distT+e.deltaY*.008*(CAM.dist/10), CAM.minD, CAM.maxD); }, {passive:false});
+
+// ── Resize ───────────────────────────────────────────────────
+let W=1, H=1;
+function resize(){
+  const r = stage.getBoundingClientRect(); W = r.width; H = r.height;
+  camera.aspect = W/H; camera.updateProjectionMatrix(); renderer.setSize(W,H);
+  svgLayer.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  Object.values(lblEls).forEach(e=>e.w=0);
+}
+new ResizeObserver(resize).observe(stage);
+
+// ── Render loop ──────────────────────────────────────────────
+const clock = new THREE.Clock();
+let t = 0, frame = 0;
+function tick(){
+  requestAnimationFrame(tick);
+  const dt = Math.min(clock.getDelta(), .05); t += dt; frame++;
+  devTick(dt, t);
+  // Explode
+  exVal += (exTgt-exVal)*Math.min(dt*4,1);
+  items.forEach(it=>{
+    const st = it.order*0.45, k = ease((exVal-st)/(1-st));
+    it.obj.position.copy(it.home).addScaledVector(it.ex, k);
+  });
+  // Camera orbit (pulls back and rises when exploded)
+  yaw += (yawT-yaw)*Math.min(dt*6,1); pitch += (pitchT-pitch)*Math.min(dt*6,1); dist += (distT-dist)*Math.min(dt*6,1);
+  const ya = THREE.MathUtils.degToRad(yaw), pr = THREE.MathUtils.degToRad(pitch);
+  const D = dist + exVal*CAM.exD, ty = CAM.ty + exVal*CAM.exTy, tx = (CAM.tx||0) + exVal*(CAM.exTx||0), tz = (CAM.tz||0) + exVal*(CAM.exTz||0);
+  camera.position.set(tx + Math.sin(ya)*Math.cos(pr)*D, ty + Math.sin(pr)*D, tz + Math.cos(ya)*Math.cos(pr)*D);
+  camera.lookAt(tx, ty, tz);
+  renderer.render(scene, camera);
+  updateLabels(W, H);
+}
+
+// Optional deep-link state, e.g. page.html#explode=100
+{
+  const q = new URLSearchParams(location.hash.slice(1));
+  if(q.has('explode')){ setExplode(+q.get('explode')); exVal = exTgt; }
+  if(q.has('yaw')){ yaw = yawT = +q.get('yaw'); }
+  if(q.has('pitch')){ pitch = pitchT = +q.get('pitch'); }
+  if(typeof devHash === 'function') devHash(q);
+}
+buildLabels(); resize(); tick();
+
+// ── GPU safety: recover from driver resets and lighten the load on slow GPUs ──
+window.__lowPower = () => {
+  if(window.__isLow) return; window.__isLow = true;
+  renderer.setPixelRatio(1);
+  renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
+  resize();
+};
+(function perfGuard(){
+  let n = 0, acc = 0, last = performance.now();
+  function f(now){ const d = now - last; last = now; if(d < 400){ acc += d; n++; }
+    if(n >= 90){ if(acc/n > 38) window.__lowPower(); n = 0; acc = 0; }
+    requestAnimationFrame(f); }
+  requestAnimationFrame(f);
+})();
+renderer.domElement.addEventListener('webglcontextlost', e => {
+  e.preventDefault();
+  const el = document.getElementById('loading'); el.style.opacity = 1;
+  el.innerHTML = '<div style="text-align:center;line-height:1.7;letter-spacing:.5px;text-transform:none;font-size:12px;color:#475569;background:rgba(255,255,255,.92);padding:16px 20px;border-radius:12px;border:1px solid rgba(42,53,64,.12)">Graphics reset — recovering…</div>';
+  clearTimeout(window.__lostT);
+  window.__lostT = setTimeout(() => { el.innerHTML = '<div style="max-width:420px;text-align:center;line-height:1.7;letter-spacing:.5px;text-transform:none;font-size:12px;color:#475569;background:rgba(255,255,255,.95);padding:18px 22px;border-radius:12px;border:1px solid rgba(42,53,64,.12);pointer-events:auto"><b style="color:#b91c1c">The graphics driver stopped this 3D view.</b><br>Close other 3D tabs, then <a href="javascript:location.reload()" style="color:#2563eb">reload this page</a>.</div>'; el.style.pointerEvents = 'auto'; }, 4000);
+});
+renderer.domElement.addEventListener('webglcontextrestored', () => {
+  clearTimeout(window.__lostT);
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(renderer), 0.04).texture;
+  window.__lowPower();
+  document.getElementById('loading').style.opacity = 0;
+});
+window.__ready = true;
+$('loading').style.opacity = 0;
+
+// ── WebSocket — {explode, dyaw, speed, light} from gesture_control.py ──
+const wsDot=$('wsDot'), wsLbl=$('wsLabel');
+let ws=null, wsR=null;
+function wsConn(){
+  if(ws && ws.readyState<=1) return;
+  ws = new WebSocket('ws://localhost:8765');
+  ws.onopen = () => { wsDot.className='ws-dot on'; wsLbl.textContent='connected'; };
+  ws.onmessage = ev => { try{
+    const d = JSON.parse(ev.data);
+    if(typeof d.dyaw==='number') yawT += d.dyaw;
+    if(typeof d.dpitch==='number') pitchT = clamp(pitchT + d.dpitch, CAM.minP ?? 4, CAM.maxP ?? 80);
+    if(typeof d.explode==='number') setExplode(d.explode);
+    if(typeof d.yaw==='number') yawT = d.yaw;
+    if(typeof d.pitch==='number') pitchT = d.pitch;
+    if(typeof d.light==='number') devSetPower(d.light > 0);
+    if(typeof d.speed==='number') devSpeed(d.speed);
+  }catch(e){} };
+  ws.onclose = () => { wsDot.className='ws-dot'; wsLbl.textContent='offline'; clearTimeout(wsR); wsR=setTimeout(wsConn,2000); };
+  ws.onerror = () => { wsDot.className='ws-dot err'; wsLbl.textContent='error'; ws.close(); };
+}
+wsConn();
+</script>
+</body>
+</html>

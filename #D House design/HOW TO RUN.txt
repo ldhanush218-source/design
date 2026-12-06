@@ -1,0 +1,48 @@
+MY LABORATORY, MY HOME - HOW TO RUN
+====================================
+
+Copy the WHOLE folder to the computer (the pages need the "vendor" folder).
+
+The 3D pages work on their own: double-click home.html (Chrome, Edge or Safari).
+The start file below also turns on the hand-gesture camera.
+
+
+ON A MAC
+--------
+1. If the Mac has no Python, install Python 3.12 from https://www.python.org/downloads/
+2. Double-click "Start My Lab.app".
+   - Blocked ("unidentified developer")? Right-click it > Open > Open (once).
+3. First time only: it asks to install the gesture libraries. Type y, press Enter.
+   (Needs internet once, takes a few minutes.)
+4. Allow Terminal to use the camera when macOS asks.
+   Not working? System Settings > Privacy & Security > Camera > turn on Terminal.
+
+
+ON WINDOWS
+----------
+1. Install Python 3.12 from https://www.python.org/downloads/windows/
+   - In the installer, TICK "Add python.exe to PATH".
+   - Python 3.13 or newer will not work yet (MediaPipe needs 3.9 - 3.12).
+2. Double-click "Start My Lab.bat".
+   - Blue "Windows protected your PC" box? Click "More info" > "Run anyway" (once).
+3. First time only: it asks to install the gesture libraries. Press Y.
+   (Needs internet once, takes a few minutes.)
+4. Camera not opening? Settings > Privacy & security > Camera >
+   turn on "Let desktop apps access your camera".
+
+
+USING IT
+--------
+RIGHT hand : open hand = explode into parts, fist = put back together
+LEFT hand  : fist + twist your wrist = rotate, spread / pinch thumb + index = speed
+Keys in the camera window: Q quit, R reset, I invert rotation, S swap hands
+Second webcam? Run the start file from a terminal with:  --camera 1
+
+Open one appliance at a time - each is a live 3D scene.
+
+
+INSTALL BY HAND (if the start file's install fails)
+---------------------------------------------------
+Mac:      python3 -m pip install -r requirements.txt
+Windows:  py -3.12 -m pip install -r requirements.txt
+Then run: python3 gesture_control.py   (Windows: py -3.12 gesture_control.py)
